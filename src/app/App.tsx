@@ -65,18 +65,23 @@ function AuthScreen() {
     setBusy(true)
     setError('')
     setNotice('')
-    if (mode === 'forgot') {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
-      if (resetError) setError(resetError.message)
-      else setNotice('If an account exists for this email, you’ll receive a password reset link.')
-    } else {
-      const result = mode === 'register'
-        ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } })
-        : await supabase.auth.signInWithPassword({ email, password })
-      if (result.error) setError(result.error.message)
-      else if (mode === 'register' && !result.data.session) setNotice('Check your email for a confirmation link, then sign in.')
+    try {
+      if (mode === 'forgot') {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
+        if (resetError) setError(resetError.message)
+        else setNotice('If an account exists for this email, you’ll receive a password reset link.')
+      } else {
+        const result = mode === 'register'
+          ? await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } })
+          : await supabase.auth.signInWithPassword({ email, password })
+        if (result.error) setError(result.error.message)
+        else if (mode === 'register' && !result.data.session) setNotice('Check your email for a confirmation link, then sign in.')
+      }
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : 'Authentication failed. Please try again.')
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }
 
   function changeMode(next: 'login' | 'register' | 'forgot') {
@@ -121,10 +126,29 @@ function RecoveryScreen({ onDone }: { onDone: () => void }) {
     if (password !== confirmation) { setError('Passwords do not match.'); return }
     setError('')
     setBusy(true)
-    const { error: updateError } = await supabase.auth.updateUser({ password })
-    setBusy(false)
-    if (updateError) setError(updateError.message)
-    else onDone()
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password })
+      if (updateError) setError(updateError.message)
+      else onDone()
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'Password update failed. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancel() {
+    if (!supabase) return
+    setError('')
+    setBusy(true)
+    try {
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+      if (signOutError) setError(signOutError.message)
+    } catch (signOutError) {
+      setError(signOutError instanceof Error ? signOutError.message : 'Sign-out failed. Please try again.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return <main className="auth-page"><div className="auth-card">
@@ -137,6 +161,7 @@ function RecoveryScreen({ onDone }: { onDone: () => void }) {
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Update password'}</button>
     </form>
+    <button className="text-button auth-link" disabled={busy} onClick={() => { void cancel() }}>Cancel and sign out</button>
   </div></main>
 }
 

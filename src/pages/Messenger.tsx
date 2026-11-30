@@ -5,6 +5,7 @@ import { Archive, ArrowLeft, Bell, ImagePlus, LogOut, MessageCircle, Plus, Send,
 import { supabase } from '../lib/supabase'
 import { MESSAGE_PAGE_SIZE, mergeNewest, olderThanFilter, prependOlder } from '../lib/messages'
 import type { Message } from '../lib/messages'
+import { watchSignedImageUrl } from '../lib/signed-image-url'
 
 type Profile = { id: string; username: string; display_name: string; bio: string }
 type Conversation = { id: string; kind: 'private' | 'group'; name: string | null; created_at: string }
@@ -355,16 +356,39 @@ export function Messenger({ session }: { session: Session }) {
 
 function MessageImage({ path, onError }: { path: string; onError: (message: string) => void }) {
   const [url, setUrl] = useState('')
+  const [failed, setFailed] = useState(false)
+  const refresh = useRef<() => void>(() => {})
   useEffect(() => {
-    let active = true
-    void client.storage.from('chat-images').createSignedUrl(path, 3600).then(({ data, error }) => {
-      if (!active) return
-      if (error) onError(`Image could not be loaded: ${error.message}`)
-      else setUrl(data.signedUrl)
-    })
-    return () => { active = false }
+    let reported = false
+    setUrl('')
+    setFailed(false)
+    const watcher = watchSignedImageUrl(
+      async () => {
+        const { data, error } = await client.storage.from('chat-images').createSignedUrl(path, 3600)
+        if (error) throw error
+        return data.signedUrl
+      },
+      (signedUrl) => { reported = false; setUrl(signedUrl); setFailed(false) },
+      (error) => {
+        setUrl('')
+        setFailed(true)
+        if (!reported) onError(`Image could not be loaded: ${messageOf(error)}`)
+        reported = true
+      },
+    )
+    refresh.current = watcher.refreshNow
+    const refreshVisible = () => { if (document.visibilityState === 'visible') watcher.refreshIfDue() }
+    document.addEventListener('visibilitychange', refreshVisible)
+    window.addEventListener('focus', refreshVisible)
+    return () => {
+      watcher.stop()
+      document.removeEventListener('visibilitychange', refreshVisible)
+      window.removeEventListener('focus', refreshVisible)
+    }
   }, [path, onError])
-  return url ? <a href={url} target="_blank" rel="noreferrer"><img className="message-image" src={url} alt="Shared attachment" /></a> : <span className="muted">Loading image…</span>
+  if (url) return <a href={url} target="_blank" rel="noreferrer"><img className="message-image" src={url} alt="Shared attachment" onError={() => { setUrl(''); setFailed(true); onError('Image could not be displayed. Try loading it again.') }} /></a>
+  if (failed) return <button className="text-button image-retry" type="button" onClick={() => refresh.current()}>Retry loading image</button>
+  return <span className="muted">Loading image…</span>
 }
 
 function ProfileForm({ profile, onDone }: { profile: Profile; onDone: () => void }) {

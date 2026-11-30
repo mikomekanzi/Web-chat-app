@@ -31,7 +31,7 @@ Supabase authenticates users; database row-level security restricts conversation
 
 - Global online presence, push notifications when the app is closed, account deletion, and automated cleanup of files left by the last member of a group are not implemented.
 - Group admins can add members; the earliest remaining member becomes admin when the current admin leaves. Groups are limited to 50 members.
-- Attachments are images only (JPEG, PNG, GIF or WebP, up to 10 MB). A signed image link expires after one hour; reload the page to renew it.
+- Attachments are images only (JPEG, PNG, GIF or WebP, up to 10 MB). Signed image links expire after one hour and are renewed while the conversation is open.
 - A private message and conversation-viewing presence have been verified between two accounts, and sign-in was checked on the deployed site. Password recovery, group, attachment, and longer history flows still need end-to-end verification.
 
 ## Vercel preparation
