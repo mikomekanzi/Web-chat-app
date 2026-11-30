@@ -2,6 +2,8 @@
 
 A React, TypeScript, Vite, Tailwind and Supabase messaging application in development. It supports email/password accounts, password recovery, editable profiles, private and group conversations, paginated history, text, image attachments, archiving, conversation-viewing presence, and browser notifications while the app is open. It is **not yet production-ready**; see the limitations below.
 
+Outgoing messages show a clock while sending, one check when saved, and two checks when another member has viewed messages up to that point. In a group, two checks mean at least one other member, not necessarily everyone. A failed or unconfirmed send keeps the draft and shows an error; check the conversation before retrying.
+
 ## Run locally
 
 1. Install Node.js 22.12 or newer and run `npm install`.
@@ -30,6 +32,7 @@ Supabase authenticates users; database row-level security restricts conversation
 ## Current limitations
 
 - Global online presence, push notifications when the app is closed, account deletion, and automated cleanup of files left by the last member of a group are not implemented.
+- Read indicators represent messages visible in an open, foreground chat, not proof that someone actually read them. Existing messages have no recorded read status until viewed again.
 - Group admins can add members; the earliest remaining member becomes admin when the current admin leaves. Groups are limited to 50 members.
 - Attachments are images only (JPEG, PNG, GIF or WebP, up to 10 MB). Signed image links expire after one hour and are renewed while the conversation is open.
 - A private message and conversation-viewing presence have been verified between two accounts, and sign-in was checked on the deployed site. Password recovery, group, attachment, and longer history flows still need end-to-end verification.

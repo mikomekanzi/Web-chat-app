@@ -12,6 +12,7 @@ src/
 supabase/migrations/
   202611300001_messaging.sql         Schema, access policies, storage, and Realtime publication
   202611300002_private_presence.sql  Private Realtime channel policies
+  202611300003_message_receipts.sql  Message read positions
 ```
 
 `.env.local` is ignored by Git. Vite embeds `VITE_` values into the browser bundle; only the Supabase project URL and publishable/anon key belong there.

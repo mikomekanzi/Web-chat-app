@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Archive, ArrowLeft, Bell, ImagePlus, LogOut, MessageCircle, Plus, Send, Settings, Trash2, Users, X } from 'lucide-react'
+import { Archive, ArrowLeft, Bell, Check, CheckCheck, Clock3, ImagePlus, LogOut, MessageCircle, Plus, Send, Settings, Trash2, Users, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { MESSAGE_PAGE_SIZE, mergeNewest, olderThanFilter, prependOlder } from '../lib/messages'
 import type { Message } from '../lib/messages'
 import { watchSignedImageUrl } from '../lib/signed-image-url'
+import { messageSeenByAnother } from '../lib/read-receipts'
+import type { ReadPosition } from '../lib/read-receipts'
 
 type Profile = { id: string; username: string; display_name: string; bio: string }
 type Conversation = { id: string; kind: 'private' | 'group'; name: string | null; created_at: string }
-type Member = { conversation_id: string; user_id: string; role: 'admin' | 'member'; archived: boolean; last_read_at: string }
+type Member = ReadPosition & { role: 'admin' | 'member'; archived: boolean; last_read_at: string }
 type Draft = { text: string; attachment: File | null }
 
 const client = supabase!
@@ -39,6 +41,7 @@ export function Messenger({ session }: { session: Session }) {
   const [error, setError] = useState('')
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [sending, setSending] = useState(false)
+  const [pendingMessage, setPendingMessage] = useState<{ conversationId: string; body: string; hasImage: boolean } | null>(null)
   const [notificationPermission, setNotificationPermission] = useState(
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
   )
@@ -49,6 +52,7 @@ export function Messenger({ session }: { session: Session }) {
   const latestRequest = useRef(0)
   const historyInitialized = useRef(false)
   const selectedRef = useRef(selected)
+  const lastSeenRequest = useRef<Record<string, string>>({})
   selectedRef.current = selected
   const currentProfile = profiles.find((p) => p.id === userId)
   const currentConversation = conversations.find((c) => c.id === selected)
@@ -67,7 +71,7 @@ export function Messenger({ session }: { session: Session }) {
   const loadOverview = useCallback(async () => {
     const [conversationResult, memberResult] = await Promise.all([
       client.from('conversations').select('id, kind, name, created_at').order('created_at', { ascending: false }),
-      client.from('conversation_members').select('conversation_id, user_id, role, archived, last_read_at'),
+      client.from('conversation_members').select('conversation_id, user_id, role, archived, last_read_at, last_seen_message_at, last_seen_message_id'),
     ])
     const failure = conversationResult.error || memberResult.error
     if (failure) { setError(failure.message); setLoading(false); return }
@@ -188,6 +192,44 @@ export function Messenger({ session }: { session: Session }) {
     scrollRequest.current = null
   }, [messages])
 
+  const markVisibleMessagesSeen = useCallback(() => {
+    const list = messageList.current
+    if (!selected || !list || panel || document.visibilityState !== 'visible' || !document.hasFocus()) return
+    const bounds = list.getBoundingClientRect()
+    const visibleIds = new Set(
+      Array.from(list.querySelectorAll<HTMLElement>('[data-message-id]'))
+        .filter((element) => {
+          const rect = element.getBoundingClientRect()
+          return rect.bottom > bounds.top && rect.top < bounds.bottom && rect.bottom > 0 && rect.top < window.innerHeight
+        })
+        .map((element) => element.dataset.messageId),
+    )
+    const latest = [...messages].reverse().find((message) =>
+      message.conversation_id === selected && message.sender_id !== userId && visibleIds.has(message.id))
+    if (!latest || lastSeenRequest.current[selected] === latest.id) return
+    lastSeenRequest.current[selected] = latest.id
+    void (async () => {
+      try {
+        const { error: seenError } = await client.rpc('mark_message_seen', { p_conversation: selected, p_message: latest.id })
+        if (seenError) throw seenError
+      } catch (seenError) {
+        if (lastSeenRequest.current[selected] === latest.id) delete lastSeenRequest.current[selected]
+        setError(`Could not update read status: ${messageOf(seenError)}`)
+      }
+    })()
+  }, [messages, panel, selected, userId])
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(markVisibleMessagesSeen)
+    document.addEventListener('visibilitychange', markVisibleMessagesSeen)
+    window.addEventListener('focus', markVisibleMessagesSeen)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', markVisibleMessagesSeen)
+      window.removeEventListener('focus', markVisibleMessagesSeen)
+    }
+  }, [markVisibleMessagesSeen])
+
   function titleFor(conversation: Conversation) {
     if (conversation.kind === 'group') return conversation.name || 'Group'
     const other = members.find((m) => m.conversation_id === conversation.id && m.user_id !== userId)
@@ -199,6 +241,7 @@ export function Messenger({ session }: { session: Session }) {
     if (!selected || sending || (!draft.trim() && !attachment)) return
     setSending(true)
     setError('')
+    setPendingMessage({ conversationId: selected, body: draft.trim(), hasImage: Boolean(attachment) })
     let path: string | null = null
     try {
       if (attachment) {
@@ -219,6 +262,7 @@ export function Messenger({ session }: { session: Session }) {
         }
         throw insertError
       }
+      setPendingMessage(null)
       setDrafts((previous) => {
         const current = previous[selected]
         if (!current) return previous
@@ -232,8 +276,8 @@ export function Messenger({ session }: { session: Session }) {
       })
       if (selectedRef.current === selected) scrollRequest.current = { kind: 'bottom' }
       await loadMessages(selected)
-    } catch (sendError) { setError(messageOf(sendError)) }
-    finally { setSending(false) }
+    } catch (sendError) { setError(`Message not confirmed as sent: ${messageOf(sendError)} Check the conversation before retrying.`) }
+    finally { setPendingMessage(null); setSending(false) }
   }
 
   async function archiveConversation() {
@@ -305,22 +349,34 @@ export function Messenger({ session }: { session: Session }) {
                 <button className="icon-button" title={ownMembership?.archived ? 'Unarchive conversation' : 'Archive conversation'} aria-label={ownMembership?.archived ? 'Unarchive conversation' : 'Archive conversation'} onClick={() => { void archiveConversation() }}><Archive size={20} /></button>
               </div>
             </header>
-            <div className="message-list" ref={messageList}>
+            <div className="message-list" ref={messageList} onScroll={markVisibleMessagesSeen}>
               {hasMoreMessages && <button className="load-older" disabled={loadingOlder} onClick={() => { void loadOlderMessages() }}>{loadingOlder ? 'Loading…' : 'Load older messages'}</button>}
               {loadingMessages && <p className="empty-list">Loading messages…</p>}
               {!loadingMessages && messages.length === 0 && <p className="empty-list">No messages yet. Say hello.</p>}
               {messages.map((message) => (
-                <article className={`message-row ${message.sender_id === userId ? 'mine' : ''}`} key={message.id}>
+                <article className={`message-row ${message.sender_id === userId ? 'mine' : ''}`} key={message.id} data-message-id={message.id}>
                   <div className="message-bubble">
                     {currentConversation.kind === 'group' && message.sender_id !== userId && <strong className="message-author">{profiles.find((p) => p.id === message.sender_id)?.display_name || 'Member'}</strong>}
                     {message.attachment_path && <MessageImage path={message.attachment_path} onError={setError} />}
                     {message.body && <p>{message.body}</p>}
                     <div className="message-meta"><time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-                      {message.sender_id === userId && <button title="Delete message" aria-label="Delete message" onClick={() => { void deleteMessage(message) }}><Trash2 size={13} /></button>}
+                      {message.sender_id === userId && <>
+                        <span className="message-status" aria-label={messageSeenByAnother(message, members) ? 'Viewed by another member' : 'Sent'} title={messageSeenByAnother(message, members) ? 'Viewed by another member' : 'Sent'}>
+                          {messageSeenByAnother(message, members) ? <CheckCheck size={15} /> : <Check size={15} />}
+                        </span>
+                        <button title="Delete message" aria-label="Delete message" onClick={() => { void deleteMessage(message) }}><Trash2 size={13} /></button>
+                      </>}
                     </div>
                   </div>
                 </article>
               ))}
+              {pendingMessage?.conversationId === selected && <article className="message-row mine">
+                <div className="message-bubble">
+                  {pendingMessage.hasImage && <span className="muted">Image attachment</span>}
+                  {pendingMessage.body && <p>{pendingMessage.body}</p>}
+                  <div className="message-meta"><span className="message-status" aria-label="Sending" title="Sending"><Clock3 size={15} /></span></div>
+                </div>
+              </article>}
               <div ref={messageEnd} />
             </div>
             <form className="composer" onSubmit={(event) => { void sendMessage(event) }}>
