@@ -125,7 +125,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .message-author { display: block; margin-bottom: 4px; color: #5b9270; font-size: 11px; }
 .message-bubble p { white-space: pre-wrap; }
 .message-meta { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 5px; color: #96a79a; font-size: 10px; }
-.message-status { display: inline-flex; color: #48885f; }
+.message-status { display: inline-flex; align-items: center; gap: 3px; color: #48885f; }
+.seen-count { font-size: 11px; font-weight: 700; }
 .message-meta button, .attachment-label button, .error-banner button { display: inline-flex; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .message-image { display: block; max-width: 100%; max-height: 300px; margin-bottom: 6px; border-radius: 8px; }
 .image-retry { margin: 0 0 6px; }

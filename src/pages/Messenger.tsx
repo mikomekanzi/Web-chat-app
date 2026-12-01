@@ -7,7 +7,7 @@ import { disablePush, enablePush, pushSupported, setPushOptOut, syncPush } from 
 import { MESSAGE_PAGE_SIZE, mergeNewest, olderThanFilter, prependOlder } from '../lib/messages'
 import type { Message } from '../lib/messages'
 import { watchSignedImageUrl } from '../lib/signed-image-url'
-import { messageSeenByAnother } from '../lib/read-receipts'
+import { messageSeenByAnother, messageSeenCount } from '../lib/read-receipts'
 import type { ReadPosition } from '../lib/read-receipts'
 
 type Profile = { id: string; username: string; display_name: string; bio: string }
@@ -58,6 +58,11 @@ export function Messenger({ session }: { session: Session }) {
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [hasSelection])
+  function seenLabel(message: Message) {
+    const count = messageSeenCount(message, members)
+    if (count === 0) return 'Sent'
+    return currentConversation?.kind === 'group' ? `Viewed by ${count} ${count === 1 ? 'member' : 'members'}` : 'Viewed by another member'
+  }
   function closeConversation() {
     if (window.history.state?.chat) window.history.back()
     else setSelected(null)
@@ -413,8 +418,9 @@ export function Messenger({ session }: { session: Session }) {
                     {message.body && <p>{message.body}</p>}
                     <div className="message-meta"><time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
                       {message.sender_id === userId && <>
-                        <span className="message-status" aria-label={messageSeenByAnother(message, members) ? 'Viewed by another member' : 'Sent'} title={messageSeenByAnother(message, members) ? 'Viewed by another member' : 'Sent'}>
+                        <span className="message-status" aria-label={seenLabel(message)} title={seenLabel(message)}>
                           {messageSeenByAnother(message, members) ? <CheckCheck size={15} /> : <Check size={15} />}
+                          {currentConversation.kind === 'group' && messageSeenCount(message, members) > 0 && <span className="seen-count">{messageSeenCount(message, members)}</span>}
                         </span>
                         <button title="Delete message" aria-label="Delete message" onClick={() => { void deleteMessage(message) }}><Trash2 size={13} /></button>
                       </>}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { messageSeenByAnother } from '../src/lib/read-receipts.ts'
+import { messageSeenByAnother, messageSeenCount } from '../src/lib/read-receipts.ts'
 
 const message = {
   id: '0002', conversation_id: 'chat', sender_id: 'sender',
@@ -17,6 +17,12 @@ test('marks a sent message viewed only by another member of that conversation', 
   assert.equal(messageSeenByAnother(message, [{ ...member, conversation_id: 'other' }]), false)
   assert.equal(messageSeenByAnother(message, [{ ...member, last_seen_message_at: null }]), false)
   assert.equal(messageSeenByAnother(message, [member]), true)
+})
+
+test('counts distinct other members who viewed the message', () => {
+  const other = { ...member, user_id: 'second' }
+  const unseen = { ...member, user_id: 'third', last_seen_message_at: null }
+  assert.equal(messageSeenCount(message, [member, other, unseen, { ...member, user_id: 'sender' }]), 2)
 })
 
 test('compares precise timestamps and uses the message id for equal timestamps', () => {
