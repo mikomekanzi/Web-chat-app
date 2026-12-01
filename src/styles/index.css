@@ -146,6 +146,9 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .member-list li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .member-list small { color: #94a49a; }
 .danger-button { margin-top: 24px; padding: 0; border: 0; background: none; color: #ad4b45; font-size: 12px; font-weight: 700; cursor: pointer; }
+.danger-zone { margin-top: 18px; padding-top: 16px; border-top: 1.5px dashed #c9633f; }
+.danger-confirm { background: #a12a2a; }
+.danger-confirm:hover:not(:disabled) { background: #861f1f; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .mobile-back { display: none; }
 @media (max-width: 700px) {

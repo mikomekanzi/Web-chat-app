@@ -468,7 +468,34 @@ function ProfileForm({ profile, onDone }: { profile: Profile; onDone: () => void
       <label>Bio<textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={240} rows={3} /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button>
-    </form></>
+    </form>
+    <DeleteAccount username={profile.username} /></>
+}
+
+function DeleteAccount({ username }: { username: string }) {
+  const [open, setOpen] = useState(false)
+  const [confirmation, setConfirmation] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function remove(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true); setError('')
+    try {
+      const { error: functionError } = await client.functions.invoke('delete-account', { method: 'POST' })
+      if (functionError) throw functionError
+      await client.auth.signOut({ scope: 'local' })
+    } catch {
+      setError('Your account could not be deleted. Nothing was removed if this message appears; please try again.')
+      setBusy(false)
+    }
+  }
+  if (!open) return <button type="button" className="danger-button" onClick={() => setOpen(true)}>Delete my account…</button>
+  return <form className="form-stack danger-zone" onSubmit={(e) => { void remove(e) }}>
+    <p className="muted">This permanently deletes your profile, your messages and images, and every private chat you are in. In groups you belong to, other members keep the chat. This cannot be undone.</p>
+    <label>Type <strong>{username}</strong> to confirm<input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} autoComplete="off" /></label>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <button className="primary-button danger-confirm" disabled={busy || confirmation !== username}>{busy ? 'Deleting…' : 'Delete everything'}</button>
+  </form>
 }
 
 async function lookupUsernames(input: string, userId: string): Promise<string[]> {
