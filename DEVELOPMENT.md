@@ -13,6 +13,8 @@ supabase/migrations/
   202611300001_messaging.sql         Schema, access policies, storage, and Realtime publication
   202611300002_private_presence.sql  Private Realtime channel policies
   202611300003_message_receipts.sql  Message read positions
+  202612010001_account_deletion.sql  Helpers used by the delete-account Edge Function
+  202612010002_orphaned_files.sql  Finds unreferenced images for the daily cleanup-files function (Supabase Cron + CLEANUP_SECRET function secret)
 ```
 
 `.env.local` is ignored by Git. Vite embeds `VITE_` values into the browser bundle; only the Supabase project URL and publishable/anon key belong there.
@@ -25,4 +27,4 @@ The SQL files are one-time migrations for a new project and should be applied in
 
 ## Remaining work
 
-Before production, add background push, account deletion and reliable orphaned-file cleanup. Add automated multi-user integration tests for RLS, group membership, history and storage, and test password recovery, reconnects and notification behavior. Review access controls and conduct a security assessment. Configure production email delivery and auth redirect URLs, then deploy and verify the actual Vercel environment.
+Before production, add background push. Account deletion (`supabase/functions/delete-account`) and daily orphaned-image cleanup (`supabase/functions/cleanup-files`) are Edge Functions deployed manually in Supabase; deploy them and create the `CLEANUP_SECRET` function secret and cron job in your own project. Add automated multi-user integration tests for RLS, group membership, history and storage, and test password recovery, reconnects and notification behavior. Review access controls and conduct a security assessment. Configure production email delivery and auth redirect URLs, then deploy and verify the actual Vercel environment.
