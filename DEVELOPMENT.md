@@ -15,6 +15,7 @@ supabase/migrations/
   202611300003_message_receipts.sql  Message read positions
   202612010001_account_deletion.sql  Helpers used by the delete-account Edge Function
   202612010002_orphaned_files.sql  Finds unreferenced images for the daily cleanup-files function (Supabase Cron + CLEANUP_SECRET function secret)
+  202612010003_push_notifications.sql  Push subscriptions table, save/remove functions and a trigger that calls send-push on each new message
 ```
 
 `.env.local` is ignored by Git. Vite embeds `VITE_` values into the browser bundle; only the Supabase project URL and publishable/anon key belong there.
@@ -27,4 +28,16 @@ The SQL files are one-time migrations for a new project and should be applied in
 
 ## Remaining work
 
-Before production, add background push. Account deletion (`supabase/functions/delete-account`) and daily orphaned-image cleanup (`supabase/functions/cleanup-files`) are Edge Functions deployed manually in Supabase; deploy them and create the `CLEANUP_SECRET` function secret and cron job in your own project. Add automated multi-user integration tests for RLS, group membership, history and storage, and test password recovery, reconnects and notification behavior. Review access controls and conduct a security assessment. Configure production email delivery and auth redirect URLs, then deploy and verify the actual Vercel environment.
+## Push notifications (Web Push)
+
+Flow: a new row in `messages` fires a trigger, which posts the message id to the `send-push` Edge Function (via `pg_net`). The function looks up the other members' saved browser subscriptions and sends an encrypted push through the browser vendor's push service. `public/sw.js` (the service worker) shows it even when the site is closed.
+
+Setup in your own Supabase project:
+1. Generate a VAPID key pair (for example `npx web-push generate-vapid-keys`). The public key goes in `VITE_VAPID_PUBLIC_KEY`; the private key is never committed.
+2. Apply `202612010003_push_notifications.sql`.
+3. Deploy `supabase/functions/send-push` with "Verify JWT" off, and add the function secrets `PUSH_SECRET` (random, 24+ characters), `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address or your site URL).
+4. Create two Vault secrets: `push_function_url` (the function URL) and `push_secret` (same value as `PUSH_SECRET`), e.g. `select vault.create_secret('...', 'push_secret');`.
+
+Without `VITE_VAPID_PUBLIC_KEY` the app falls back to in-page alerts only. iPhones only deliver web push after the site is added to the Home Screen.
+
+Before production, add the remaining items. Account deletion (`supabase/functions/delete-account`) and daily orphaned-image cleanup (`supabase/functions/cleanup-files`) are Edge Functions deployed manually in Supabase; deploy them and create the `CLEANUP_SECRET` function secret and cron job in your own project. Add automated multi-user integration tests for RLS, group membership, history and storage, and test password recovery, reconnects and notification behavior. Review access controls and conduct a security assessment. Configure production email delivery and auth redirect URLs, then deploy and verify the actual Vercel environment.

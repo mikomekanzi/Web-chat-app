@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Archive, ArrowLeft, Bell, Check, CheckCheck, Clock3, ImagePlus, LogOut, MessageCircle, Plus, Send, Settings, Trash2, Users, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { disablePush, enablePush, pushSupported, syncPush } from '../lib/push'
 import { MESSAGE_PAGE_SIZE, mergeNewest, olderThanFilter, prependOlder } from '../lib/messages'
 import type { Message } from '../lib/messages'
 import { watchSignedImageUrl } from '../lib/signed-image-url'
@@ -45,6 +46,9 @@ export function Messenger({ session }: { session: Session }) {
   const [notificationPermission, setNotificationPermission] = useState(
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
   )
+  const [pushActive, setPushActive] = useState(false)
+  const pushActiveRef = useRef(false)
+  pushActiveRef.current = pushActive
   const messageEnd = useRef<HTMLDivElement>(null)
   const messageList = useRef<HTMLDivElement>(null)
   const scrollRequest = useRef<{ kind: 'bottom' } | { kind: 'preserve'; height: number; top: number } | null>(null)
@@ -147,7 +151,7 @@ export function Messenger({ session }: { session: Session }) {
           if (removed.id) setMessages((previous) => previous.filter((message) => message.id !== removed.id))
         }
         if (selected) void loadMessages(selected)
-        if (event.eventType === 'INSERT' && row.sender_id !== userId && document.hidden &&
+        if (event.eventType === 'INSERT' && row.sender_id !== userId && document.hidden && !pushActiveRef.current &&
             typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           new Notification('New message', { body: 'You have a new message.' })
         }
@@ -302,9 +306,37 @@ export function Messenger({ session }: { session: Session }) {
 
   async function enableNotifications() {
     if (typeof Notification === 'undefined') return
-    try { setNotificationPermission(await Notification.requestPermission()) }
-    catch (notificationError) { setError(messageOf(notificationError)) }
+    try {
+      if (pushSupported) {
+        const permission = await enablePush(client)
+        setNotificationPermission(permission)
+        setPushActive(permission === 'granted')
+      } else {
+        setNotificationPermission(await Notification.requestPermission())
+      }
+    } catch (notificationError) { setError(messageOf(notificationError)) }
   }
+
+  async function signOut() {
+    try { await disablePush(client) } catch { /* signing out matters more than cleanup */ }
+    const { error: signOutError } = await client.auth.signOut()
+    if (signOutError) setError(signOutError.message)
+  }
+
+  useEffect(() => {
+    syncPush(client).then(setPushActive).catch(() => setPushActive(false))
+  }, [userId])
+
+  // Opening a notification selects its conversation, whether the app was already open or not.
+  useEffect(() => {
+    const open = (id: string | null) => { if (id && conversations.some((c) => c.id === id)) { setSelected(id); setPanel(null); return true } return false }
+    const wanted = new URLSearchParams(window.location.search).get('c')
+    if (open(wanted)) window.history.replaceState(null, '', window.location.pathname)
+    if (!('serviceWorker' in navigator)) return
+    const onMessage = (event: MessageEvent) => { if (event.data?.type === 'open-conversation') open(event.data.conversationId) }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [conversations])
 
   return (
     <div className={`messenger ${selected ? 'has-selection' : ''}`}>
@@ -334,7 +366,7 @@ export function Messenger({ session }: { session: Session }) {
           <span className="account-name"><strong>{currentProfile?.display_name || 'Your profile'}</strong><small>@{currentProfile?.username || 'loading'}</small></span>
           {notificationPermission === 'default' && <button className="icon-button" title="Enable browser notifications" aria-label="Enable browser notifications" onClick={() => { void enableNotifications() }}><Bell size={19} /></button>}
           <button className="icon-button" title="Edit profile" aria-label="Edit profile" onClick={() => setPanel('profile')}><Settings size={19} /></button>
-          <button className="icon-button" title="Sign out" aria-label="Sign out" onClick={() => { void client.auth.signOut().then(({ error: signOutError }) => { if (signOutError) setError(signOutError.message) }) }}><LogOut size={19} /></button>
+          <button className="icon-button" title="Sign out" aria-label="Sign out" onClick={() => { void signOut() }}><LogOut size={19} /></button>
         </div>
       </aside>
       <main className="chat-area">
