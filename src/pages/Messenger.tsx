@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Archive, ArrowLeft, Bell, Check, CheckCheck, Clock3, ImagePlus, LogOut, MessageCircle, Plus, Send, Settings, Trash2, Users, X } from 'lucide-react'
+import { Archive, ArrowLeft, Bell, BellOff, Check, CheckCheck, Clock3, ImagePlus, LogOut, MessageCircle, Plus, Send, Settings, Trash2, Users, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { disablePush, enablePush, pushSupported, syncPush } from '../lib/push'
+import { disablePush, enablePush, pushSupported, setPushOptOut, syncPush } from '../lib/push'
 import { MESSAGE_PAGE_SIZE, mergeNewest, olderThanFilter, prependOlder } from '../lib/messages'
 import type { Message } from '../lib/messages'
 import { watchSignedImageUrl } from '../lib/signed-image-url'
@@ -317,6 +317,12 @@ export function Messenger({ session }: { session: Session }) {
     } catch (notificationError) { setError(messageOf(notificationError)) }
   }
 
+  async function disableNotifications() {
+    setPushOptOut(true)
+    try { await disablePush(client); setPushActive(false) }
+    catch (notificationError) { setError(messageOf(notificationError)) }
+  }
+
   async function signOut() {
     try { await disablePush(client) } catch { /* signing out matters more than cleanup */ }
     const { error: signOutError } = await client.auth.signOut()
@@ -364,7 +370,8 @@ export function Messenger({ session }: { session: Session }) {
         <div className="sidebar-footer">
           <span className="avatar small">{initials(currentProfile?.display_name || 'Me')}</span>
           <span className="account-name"><strong>{currentProfile?.display_name || 'Your profile'}</strong><small>@{currentProfile?.username || 'loading'}</small></span>
-          {(notificationPermission === 'default' || (pushSupported && notificationPermission === 'granted' && !pushActive)) && <button className="icon-button" title="Enable browser notifications" aria-label="Enable browser notifications" onClick={() => { void enableNotifications() }}><Bell size={19} /></button>}
+          {pushSupported && pushActive && <button className="icon-button" title="Notifications on – click to turn off" aria-label="Turn off notifications" onClick={() => { void disableNotifications() }}><Bell size={19} /></button>}
+          {(notificationPermission === 'default' || (pushSupported && notificationPermission === 'granted' && !pushActive)) && <button className="icon-button" title="Notifications off – click to turn on" aria-label="Turn on notifications" onClick={() => { void enableNotifications() }}><BellOff size={19} /></button>}
           <button className="icon-button" title="Edit profile" aria-label="Edit profile" onClick={() => setPanel('profile')}><Settings size={19} /></button>
           <button className="icon-button" title="Sign out" aria-label="Sign out" onClick={() => { void signOut() }}><LogOut size={19} /></button>
         </div>

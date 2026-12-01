@@ -29,9 +29,14 @@ async function store(client: SupabaseClient, subscription: PushSubscription) {
   if (error) throw new Error(error.message)
 }
 
+// Remembered per browser so turning alerts off survives reloads and sign-ins.
+const optOutKey = 'push-opt-out'
+export const pushOptedOut = () => localStorage.getItem(optOutKey) === '1'
+export const setPushOptOut = (value: boolean) => { if (value) localStorage.setItem(optOutKey, '1'); else localStorage.removeItem(optOutKey) }
+
 // Re-registers (or creates) this browser's subscription for the signed-in user once permission is granted.
 export async function syncPush(client: SupabaseClient): Promise<boolean> {
-  if (!pushSupported || Notification.permission !== 'granted') return false
+  if (!pushSupported || Notification.permission !== 'granted' || pushOptedOut()) return false
   const { registration, subscription } = await currentSubscription()
   const active = subscription ?? await registration.pushManager.subscribe({
     userVisibleOnly: true,
@@ -45,6 +50,7 @@ export async function enablePush(client: SupabaseClient): Promise<NotificationPe
   if (!pushSupported) return 'denied'
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') return permission
+  setPushOptOut(false)
   const { registration, subscription } = await currentSubscription()
   const active = subscription ?? await registration.pushManager.subscribe({
     userVisibleOnly: true,
