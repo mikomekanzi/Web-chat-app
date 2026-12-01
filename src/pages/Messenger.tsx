@@ -49,6 +49,19 @@ export function Messenger({ session }: { session: Session }) {
   const [pushActive, setPushActive] = useState(false)
   const pushActiveRef = useRef(false)
   pushActiveRef.current = pushActive
+  const hasSelection = selected !== null
+  // On phones the system Back gesture/button should return to the conversation list instead of leaving the app.
+  useEffect(() => {
+    if (!hasSelection) return
+    if (!window.history.state?.chat) window.history.pushState({ ...window.history.state, chat: true }, '')
+    const onPop = () => setSelected(null)
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [hasSelection])
+  function closeConversation() {
+    if (window.history.state?.chat) window.history.back()
+    else setSelected(null)
+  }
   const messageEnd = useRef<HTMLDivElement>(null)
   const messageList = useRef<HTMLDivElement>(null)
   const scrollRequest = useRef<{ kind: 'bottom' } | { kind: 'preserve'; height: number; top: number } | null>(null)
@@ -380,7 +393,7 @@ export function Messenger({ session }: { session: Session }) {
         {currentConversation ? (
           <>
             <header className="chat-header">
-              <button className="icon-button mobile-back" title="Back to conversations" aria-label="Back to conversations" onClick={() => setSelected(null)}><ArrowLeft size={20} /></button>
+              <button className="icon-button mobile-back" title="Back to conversations" aria-label="Back to conversations" onClick={closeConversation}><ArrowLeft size={20} /></button>
               <span className="avatar">{initials(titleFor(currentConversation))}</span>
               <div><h1>{titleFor(currentConversation)}</h1><p>{currentConversation.kind === 'group' ? `${members.filter((m) => m.conversation_id === selected).length} members` : 'Private conversation'}{viewers !== null && viewers > 0 ? ` · ${viewers} ${viewers === 1 ? 'other person viewing' : 'others viewing'}` : ''}</p></div>
               <div className="header-actions">

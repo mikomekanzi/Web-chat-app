@@ -229,3 +229,38 @@ h1, h2, h3, .app-brand, .brand { font-family: "Fraunces Variable", Georgia, seri
   .auth-card { transform: none; padding: 30px 24px; }
   .conversation-item:nth-child(even) { margin-left: 0; width: 100%; }
 }
+
+/* Mobile ergonomics: dynamic viewport height, 16px inputs (prevents iOS zoom), 44px tap targets, safe areas. */
+html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+button, label, a, input { -webkit-tap-highlight-color: transparent; }
+button, .icon-button { touch-action: manipulation; }
+.messenger { height: 100vh; height: 100dvh; }
+.chat-header > div:not(.header-actions) { min-width: 0; }
+.chat-header h1, .chat-header p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-list { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+@media (max-width: 700px) {
+  .sidebar-head, .chat-header { min-height: 64px; padding-top: env(safe-area-inset-top); }
+  .sidebar-head { padding-left: 16px; padding-right: 12px; }
+  .icon-button { width: 44px; height: 44px; }
+  .sidebar-tabs { padding: 4px 16px 0; }
+  .sidebar-tabs button { padding: 14px 0; font-size: 13px; }
+  .conversation-list { padding: 8px; }
+  .conversation-item { min-height: 64px; padding: 10px; }
+  .conversation-item strong { font-size: 15px; }
+  .conversation-item small { font-size: 12px; }
+  .sidebar-footer { padding: 10px 8px calc(10px + env(safe-area-inset-bottom)) 12px; gap: 2px; }
+  .sidebar-footer .icon-button { width: 40px; height: 40px; }
+  .message-list { padding: 12px 12px 8px; }
+  .message-bubble { max-width: 88%; font-size: 15px; }
+  .message-row:nth-child(3n) .message-bubble { max-width: 88%; }
+  .message-meta button { width: 32px; height: 32px; align-items: center; justify-content: center; margin: -8px -6px -8px 0; }
+  .message-image { max-height: 240px; }
+  .composer { padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+  .composer-row > input, .form-stack input:not([type="checkbox"]), .form-stack textarea { font-size: 16px; }
+  .send-button { width: 44px; height: 44px; flex: none; }
+  .auth-page { min-height: 100dvh; padding: 16px; align-items: start; padding-top: max(16px, env(safe-area-inset-top)); }
+  .modal-backdrop { align-items: end; padding: 0; }
+  .modal { width: 100%; max-height: 92dvh; padding: 26px 20px calc(24px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; box-shadow: none; }
+  .error-banner { top: calc(8px + env(safe-area-inset-top)); right: 8px; left: 8px; max-width: none; }
+  .chat-welcome h1 { font-size: 24px; }
+}
