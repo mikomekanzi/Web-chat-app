@@ -29,12 +29,15 @@ async function store(client: SupabaseClient, subscription: PushSubscription) {
   if (error) throw new Error(error.message)
 }
 
-// Re-registers an existing browser subscription for the signed-in user. Returns whether push is active.
+// Re-registers (or creates) this browser's subscription for the signed-in user once permission is granted.
 export async function syncPush(client: SupabaseClient): Promise<boolean> {
   if (!pushSupported || Notification.permission !== 'granted') return false
-  const { subscription } = await currentSubscription()
-  if (!subscription) return false
-  await store(client, subscription)
+  const { registration, subscription } = await currentSubscription()
+  const active = subscription ?? await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: keyBytes(vapidPublicKey!),
+  })
+  await store(client, active)
   return true
 }
 

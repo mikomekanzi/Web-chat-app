@@ -364,7 +364,7 @@ export function Messenger({ session }: { session: Session }) {
         <div className="sidebar-footer">
           <span className="avatar small">{initials(currentProfile?.display_name || 'Me')}</span>
           <span className="account-name"><strong>{currentProfile?.display_name || 'Your profile'}</strong><small>@{currentProfile?.username || 'loading'}</small></span>
-          {notificationPermission === 'default' && <button className="icon-button" title="Enable browser notifications" aria-label="Enable browser notifications" onClick={() => { void enableNotifications() }}><Bell size={19} /></button>}
+          {(notificationPermission === 'default' || (pushSupported && notificationPermission === 'granted' && !pushActive)) && <button className="icon-button" title="Enable browser notifications" aria-label="Enable browser notifications" onClick={() => { void enableNotifications() }}><Bell size={19} /></button>}
           <button className="icon-button" title="Edit profile" aria-label="Edit profile" onClick={() => setPanel('profile')}><Settings size={19} /></button>
           <button className="icon-button" title="Sign out" aria-label="Sign out" onClick={() => { void signOut() }}><LogOut size={19} /></button>
         </div>
