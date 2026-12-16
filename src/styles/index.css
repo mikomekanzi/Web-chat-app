@@ -226,9 +226,25 @@ h1, h2, h3, .app-brand, .brand { font-family: "Fraunces Variable", Georgia, seri
 .danger-button { color: #a12a2a; }
 .error-banner { background: #fde4da; color: #8f2a1a; border: 1px solid #e3a58e; border-radius: 4px 10px 4px 10px; }
 .shell { max-width: 1180px; }
+.reaction-container { min-width: 0; max-width: min(75%, 520px); }
+.reaction-message { display: flex; align-items: center; gap: 5px; }
+.reaction-message .message-bubble, .message-row:nth-child(3n) .reaction-message .message-bubble { max-width: 100%; }
+.reaction-touch { -webkit-touch-callout: none; }
+.reaction-open { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #75675a; cursor: pointer; }
+.reaction-open:hover, .reaction-open:focus-visible { background: #e8dac4; color: #9a431f; }
+.reaction-picker { display: flex; width: max-content; max-width: min(100vw - 32px, 250px); margin-bottom: 6px; padding: 4px; background: #fffaf0; border: 1px solid #dccdb2; border-radius: 22px; box-shadow: 0 3px 10px #2b211833; }
+.reaction-picker button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: 23px; cursor: pointer; }
+.reaction-picker button:hover, .reaction-picker button:focus-visible, .reaction-picker button[aria-pressed="true"] { background: #ecdcb9; }
+.reaction-summary { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.mine .reaction-summary { justify-content: flex-end; }
+.reaction-summary button { padding: 3px 7px; border: 1px solid #dccdb2; border-radius: 12px; background: #fffaf0; color: #4a3b2e; font-size: 12px; cursor: pointer; }
+.reaction-summary button[aria-pressed="true"] { border-color: #b4502f; background: #f0c9a6; }
+.reaction-summary button:disabled { opacity: 1; cursor: default; }
 @media (max-width: 700px) {
   .auth-card { transform: none; padding: 30px 24px; }
   .conversation-item:nth-child(even) { margin-left: 0; width: 100%; }
+  .reaction-container { max-width: 88%; }
+  .reaction-open { width: 44px; height: 44px; }
 }
 
 /* Mobile ergonomics: dynamic viewport height, 16px inputs (prevents iOS zoom), 44px tap targets, safe areas. */

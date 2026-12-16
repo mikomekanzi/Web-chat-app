@@ -4,6 +4,8 @@ A React, TypeScript, Vite, Tailwind and Supabase messaging application in develo
 
 Outgoing messages show a clock while sending, one check when saved, and two checks when another member has viewed messages up to that point. In a group, two checks mean at least one other member, not necessarily everyone. A failed or unconfirmed send keeps the draft and shows an error; check the conversation before retrying.
 
+Press and hold another person's message, or use its reaction button, to choose an emoji. Choose your reaction again to remove it. Reactions require the message reactions database migration.
+
 ## Run locally
 
 1. Install Node.js 22.12 or newer and run `npm install`.

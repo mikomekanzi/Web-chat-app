@@ -9,6 +9,8 @@ import type { Message } from '../lib/messages'
 import { watchSignedImageUrl } from '../lib/signed-image-url'
 import { messageSeenByAnother, messageSeenCount } from '../lib/read-receipts'
 import type { ReadPosition } from '../lib/read-receipts'
+import type { Reaction, ReactionEmoji } from '../lib/reactions'
+import { MessageReactionBubble } from './MessageReactionBubble'
 
 type Profile = { id: string; username: string; display_name: string; bio: string }
 type Conversation = { id: string; kind: 'private' | 'group'; name: string | null; created_at: string }
@@ -31,6 +33,9 @@ export function Messenger({ session }: { session: Session }) {
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [members, setMembers] = useState<Member[]>([])
   const [messages, setMessages] = useState<Message[]>([])
+  const [reactions, setReactions] = useState<Reaction[]>([])
+  const [reactionRevision, setReactionRevision] = useState(0)
+  const [reactionBusy, setReactionBusy] = useState(false)
   const [hasMoreMessages, setHasMoreMessages] = useState(false)
   const [loadingMessages, setLoadingMessages] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -152,6 +157,7 @@ export function Messenger({ session }: { session: Session }) {
     scrollRequest.current = null
     setHasMoreMessages(false)
     setLoadingOlder(false)
+    setReactions([])
     if (!selected) { setMessages([]); return }
     setMessages([])
     setLoadingMessages(true)
@@ -160,6 +166,39 @@ export function Messenger({ session }: { session: Session }) {
       if (readError) setError(readError.message)
     })
   }, [selected, loadMessages])
+  useEffect(() => {
+    let active = true
+    const ids = messages.filter((message) => message.conversation_id === selected).map((message) => message.id)
+    if (!selected || !ids.length) { setReactions([]); return }
+    void (async () => {
+      try {
+        const all: Reaction[] = []
+        for (let offset = 0; offset < ids.length; offset += 20) {
+          const { data, error: reactionError } = await client.from('message_reactions')
+            .select('message_id, user_id, emoji').in('message_id', ids.slice(offset, offset + 20))
+          if (!active) return
+          if (reactionError) throw reactionError
+          all.push(...data as Reaction[])
+        }
+        if (active) setReactions(all)
+      } catch (reactionError) {
+        if (active) setError(`Could not load reactions: ${messageOf(reactionError)}`)
+      }
+    })()
+    return () => { active = false }
+  }, [selected, messages, reactionRevision])
+  useEffect(() => {
+    if (!selected) return
+    const channel = client.channel(`message-reactions-${selected}`, { config: { private: true } })
+      .on('broadcast', { event: 'reaction_changed' }, () => setReactionRevision((revision) => revision + 1))
+      .subscribe((status, realtimeError) => {
+        if (status === 'SUBSCRIBED') setReactionRevision((revision) => revision + 1)
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setError(`Live reaction updates unavailable${realtimeError ? `: ${realtimeError.message}` : '.'} Refresh to retry.`)
+        }
+      })
+    return () => { void client.removeChannel(channel) }
+  }, [selected])
   useEffect(() => {
     const channel = client.channel(`messages-${userId}`, { config: { private: true } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (event) => {
@@ -322,6 +361,22 @@ export function Messenger({ session }: { session: Session }) {
     if (selected) await loadMessages(selected)
   }
 
+  async function reactToMessage(messageId: string, emoji: ReactionEmoji) {
+    if (reactionBusy || !selected) return
+    const conversationId = selected
+    const ownReaction = reactions.find((reaction) => reaction.message_id === messageId && reaction.user_id === userId)
+    setReactionBusy(true)
+    try {
+      const result = ownReaction?.emoji === emoji
+        ? await client.from('message_reactions').delete().eq('message_id', messageId).eq('user_id', userId)
+        : await client.from('message_reactions').upsert({ message_id: messageId, user_id: userId, emoji })
+      if (result.error) throw result.error
+      if (selectedRef.current === conversationId) setReactionRevision((revision) => revision + 1)
+    } catch (reactionError) {
+      setError(`Could not save reaction: ${messageOf(reactionError)}`)
+    } finally { setReactionBusy(false) }
+  }
+
   async function enableNotifications() {
     if (typeof Notification === 'undefined') return
     try {
@@ -412,7 +467,8 @@ export function Messenger({ session }: { session: Session }) {
               {!loadingMessages && messages.length === 0 && <p className="empty-list">No messages yet. Say hello.</p>}
               {messages.map((message) => (
                 <article className={`message-row ${message.sender_id === userId ? 'mine' : ''}`} key={message.id} data-message-id={message.id}>
-                  <div className="message-bubble">
+                  <MessageReactionBubble messageId={message.id} userId={userId} canReact={message.sender_id !== userId}
+                    reactions={reactions} busy={reactionBusy} onReact={(id, emoji) => { void reactToMessage(id, emoji) }}>
                     {currentConversation.kind === 'group' && message.sender_id !== userId && <strong className="message-author">{profiles.find((p) => p.id === message.sender_id)?.display_name || 'Member'}</strong>}
                     {message.attachment_path && <MessageImage path={message.attachment_path} onError={setError} />}
                     {message.body && <p>{message.body}</p>}
@@ -425,7 +481,7 @@ export function Messenger({ session }: { session: Session }) {
                         <button title="Delete message" aria-label="Delete message" onClick={() => { void deleteMessage(message) }}><Trash2 size={13} /></button>
                       </>}
                     </div>
-                  </div>
+                  </MessageReactionBubble>
                 </article>
               ))}
               {pendingMessage?.conversationId === selected && <article className="message-row mine">

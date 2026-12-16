@@ -16,6 +16,8 @@ supabase/migrations/
   202612010001_account_deletion.sql  Helpers used by the delete-account Edge Function
   202612010002_orphaned_files.sql  Finds unreferenced images for the daily cleanup-files function (Supabase Cron + CLEANUP_SECRET function secret)
   202612010003_push_notifications.sql  Push subscriptions table, save/remove functions and a trigger that calls send-push on each new message
+  202612010004_push_service_role_grants.sql  Push function table privileges
+  202612160001_message_reactions.sql  Reaction storage, access policies, and private live updates
 ```
 
 `.env.local` is ignored by Git. Vite embeds `VITE_` values into the browser bundle; only the Supabase project URL and publishable/anon key belong there.
@@ -25,6 +27,10 @@ supabase/migrations/
 The browser talks directly to Supabase Auth, Postgres, Storage and Realtime. Conversations and members are created through database functions that check the caller. Row-level security protects reads and writes; clients cannot directly add group members or change their roles. Images are stored in a private bucket with conversation- and uploader-scoped policies. The client subscribes to database changes, and browser notifications require permission.
 
 The SQL files are one-time migrations for a new project and should be applied in order. Do not rerun an applied migration. Disable public Realtime channels in the Supabase dashboard to enforce private-channel authorization. Future schema changes should be added as separate, reviewed migrations rather than editing an applied migration.
+
+Reactions require `202612160001_message_reactions.sql` applied before deploying the client.
+Members can select one of five reactions per other person's message; selecting it again removes it.
+Private conversation-scoped broadcasts prompt clients to reload reaction counts.
 
 ## Remaining work
 
