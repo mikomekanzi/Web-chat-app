@@ -6,6 +6,8 @@ Outgoing messages show a clock while sending, one check when saved, and two chec
 
 Press and hold another person's message, or use its reaction button, to choose an emoji. Choose your reaction again to remove it. Reactions require the message reactions database migration.
 
+Tap a private chat's header or a group member's name to see their display name, username, bio and available online status. When starting a conversation or adding a group member, usernames work with or without a leading `@`.
+
 In profile settings, turn on “Show my online status” to share your status and see the status of others who opted in. Status is approximate: it expires after 90 seconds without an update and may be delayed by a suspended app or network. Read receipts are separate.
 
 ## Run locally

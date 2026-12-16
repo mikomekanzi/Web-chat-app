@@ -205,6 +205,12 @@ h1, h2, h3, .app-brand, .brand { font-family: "Fraunces Variable", Georgia, seri
 .chat-header { background: #fbf4e6; min-height: 74px; border-bottom: 1.5px solid #2b2118; }
 .chat-header h1 { font-size: 18px; font-weight: 650; }
 .chat-header p { color: #8a7b6a; }
+.chat-profile-button { display: flex; flex: 1; align-items: center; gap: 13px; min-width: 0; padding: 5px 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.chat-profile-title { min-width: 0; }
+.chat-profile-title strong, .chat-profile-title small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-profile-title strong { font-family: "Fraunces Variable", Georgia, serif; font-size: 18px; font-weight: 650; }
+.chat-profile-title small { margin-top: 4px; color: #8a7b6a; font-size: 11px; }
+.chat-profile-button:focus-visible, .member-profile-button:focus-visible, .message-author-button:focus-visible, .profile-back:focus-visible { outline: 2px solid #b4502f; outline-offset: 3px; }
 .chat-area { background: #f3ebdd; }
 .welcome-icon { background: #e8c48a; color: #4a2f12; border-radius: 42% 58% 48% 52% / 55% 40% 60% 45%; transform: rotate(-6deg); }
 .chat-welcome h1 { font-size: 30px; letter-spacing: -.02em; }
@@ -213,6 +219,8 @@ h1, h2, h3, .app-brand, .brand { font-family: "Fraunces Variable", Georgia, seri
 .mine .message-bubble { background: #f0c9a6; border-color: #dfae85; border-radius: 16px 4px 16px 16px; }
 .message-row:nth-child(3n) .message-bubble { max-width: min(68%, 460px); }
 .message-author { color: #b4502f; font-weight: 700; }
+.message-author-button { padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.message-author-button:hover { text-decoration: underline; }
 .message-meta { color: #8a7b6a; }
 .message-status { color: #7a4a24; }
 .composer { background: transparent; }
@@ -223,6 +231,16 @@ h1, h2, h3, .app-brand, .brand { font-family: "Fraunces Variable", Georgia, seri
 .modal-backdrop { background: #2b2118cc; }
 .modal h2 { letter-spacing: -.02em; }
 .member-list small { color: #8a7b6a; }
+.member-profile-button, .profile-back { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.member-profile-button:hover { color: #9a431f; }
+.profile-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 20px; color: #9a431f; font-size: 13px; font-weight: 700; }
+.person-profile { padding-top: 8px; overflow-wrap: anywhere; }
+.person-avatar { width: 68px; height: 68px; margin-bottom: 18px; font-size: 20px; }
+.person-status { color: #75675a; font-size: 13px; }
+.profile-details { display: grid; gap: 18px; margin: 24px 0 0; }
+.profile-details dt { color: #8a7b6a; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.profile-details dd { margin: 5px 0 0; color: #2b2118; font-size: 14px; white-space: pre-wrap; }
+.field-hint { color: #75675a; font-size: 12px; font-weight: 400; line-height: 1.4; }
 .member-online-status { display: block; margin-top: 3px; }
 .online-setting { margin-top: 24px; padding-top: 18px; border-top: 1px solid #dccdb2; }
 .online-setting-label { display: flex; align-items: center; gap: 9px; color: #4a3b2e; font-size: 13px; }

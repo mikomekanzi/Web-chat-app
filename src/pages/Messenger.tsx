@@ -47,7 +47,9 @@ export function Messenger({ session }: { session: Session }) {
   const onlineSaving = useRef(false)
   const onlineRequest = useRef(0)
   const [selected, setSelected] = useState<string | null>(null)
-  const [panel, setPanel] = useState<'new' | 'profile' | 'members' | null>(null)
+  const [panel, setPanel] = useState<'new' | 'profile' | 'members' | 'person' | null>(null)
+  const [viewedProfileId, setViewedProfileId] = useState<string | null>(null)
+  const [profileFromMembers, setProfileFromMembers] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -89,6 +91,8 @@ export function Messenger({ session }: { session: Session }) {
   selectedRef.current = selected
   const currentProfile = profiles.find((p) => p.id === userId)
   const currentConversation = conversations.find((c) => c.id === selected)
+  const otherMember = members.find((member) => member.conversation_id === selected && member.user_id !== userId)
+  const otherProfile = profiles.find((profile) => profile.id === otherMember?.user_id)
   const ownMembership = members.find((m) => m.conversation_id === selected && m.user_id === userId)
   const draft = selected ? drafts[selected]?.text ?? '' : ''
   const attachment = selected ? drafts[selected]?.attachment ?? null : null
@@ -346,6 +350,12 @@ export function Messenger({ session }: { session: Session }) {
     return onlineStatusLabel(shareOnline, onlineStatuses, other?.user_id)
   }
 
+  function openPersonProfile(id: string, fromMembers = false) {
+    setViewedProfileId(id)
+    setProfileFromMembers(fromMembers)
+    setPanel('person')
+  }
+
   async function sendMessage(event: FormEvent) {
     event.preventDefault()
     if (!selected || sending || (!draft.trim() && !attachment)) return
@@ -503,8 +513,15 @@ export function Messenger({ session }: { session: Session }) {
           <>
             <header className="chat-header">
               <button className="icon-button mobile-back" title="Back to conversations" aria-label="Back to conversations" onClick={closeConversation}><ArrowLeft size={20} /></button>
-              <span className="avatar">{initials(titleFor(currentConversation))}</span>
-              <div><h1>{titleFor(currentConversation)}</h1><p>{currentConversation.kind === 'group' ? `${members.filter((m) => m.conversation_id === selected).length} members` : statusFor(currentConversation)}</p></div>
+              {currentConversation.kind === 'private' && otherProfile ? (
+                <button type="button" className="chat-profile-button" onClick={() => openPersonProfile(otherProfile.id)} aria-label={`View ${otherProfile.display_name}'s profile`}>
+                  <span className="avatar">{initials(titleFor(currentConversation))}</span>
+                  <span className="chat-profile-title"><strong>{titleFor(currentConversation)}</strong><small>{statusFor(currentConversation)}</small></span>
+                </button>
+              ) : <>
+                <span className="avatar">{initials(titleFor(currentConversation))}</span>
+                <div><h1>{titleFor(currentConversation)}</h1><p>{currentConversation.kind === 'group' ? `${members.filter((m) => m.conversation_id === selected).length} members` : statusFor(currentConversation)}</p></div>
+              </>}
               <div className="header-actions">
                 {currentConversation.kind === 'group' && <button className="icon-button" title="Group members" aria-label="Group members" onClick={() => setPanel('members')}><Users size={20} /></button>}
                 <button className="icon-button" title={ownMembership?.archived ? 'Unarchive conversation' : 'Archive conversation'} aria-label={ownMembership?.archived ? 'Unarchive conversation' : 'Archive conversation'} onClick={() => { void archiveConversation() }}><Archive size={20} /></button>
@@ -518,7 +535,7 @@ export function Messenger({ session }: { session: Session }) {
                 <article className={`message-row ${message.sender_id === userId ? 'mine' : ''}`} key={message.id} data-message-id={message.id}>
                   <MessageReactionBubble messageId={message.id} userId={userId} canReact={message.sender_id !== userId}
                     reactions={reactions} busy={reactionBusy} onReact={(id, emoji) => { void reactToMessage(id, emoji) }}>
-                    {currentConversation.kind === 'group' && message.sender_id !== userId && <strong className="message-author">{profiles.find((p) => p.id === message.sender_id)?.display_name || 'Member'}</strong>}
+                    {currentConversation.kind === 'group' && message.sender_id !== userId && <button type="button" className="message-author message-author-button" onPointerDown={(event) => event.stopPropagation()} onClick={() => openPersonProfile(message.sender_id)}>{profiles.find((profile) => profile.id === message.sender_id)?.display_name || 'Member'}</button>}
                     {message.attachment_path && <MessageImage path={message.attachment_path} onError={setError} />}
                     {message.body && <p>{message.body}</p>}
                     <div className="message-meta"><time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
@@ -567,7 +584,8 @@ export function Messenger({ session }: { session: Session }) {
           {panel === 'profile' && currentProfile && <ProfileForm profile={currentProfile} shareOnline={shareOnline} onlineSettingBusy={onlineSettingBusy}
             onOnlineChange={(enabled) => { void changeOnlineSharing(enabled) }} onDone={() => { setPanel(null); void loadOverview() }} />}
           {panel === 'new' && <NewConversation userId={userId} onDone={(id) => { setPanel(null); setShowArchived(false); void loadOverview().then(() => setSelected(id)) }} />}
-          {panel === 'members' && currentConversation && <GroupMembers conversation={currentConversation} members={members.filter((m) => m.conversation_id === selected)} profiles={profiles} userId={userId} shareOnline={shareOnline} onlineStatuses={onlineStatuses} onDone={() => { setPanel(null); setSelected(null); void loadOverview() }} onChanged={() => { void loadOverview() }} />}
+          {panel === 'members' && currentConversation && <GroupMembers conversation={currentConversation} members={members.filter((m) => m.conversation_id === selected)} profiles={profiles} userId={userId} shareOnline={shareOnline} onlineStatuses={onlineStatuses} onOpenProfile={(id) => openPersonProfile(id, true)} onDone={() => { setPanel(null); setSelected(null); void loadOverview() }} onChanged={() => { void loadOverview() }} />}
+          {panel === 'person' && viewedProfileId && <PersonProfile userId={viewedProfileId} status={onlineStatusLabel(shareOnline, onlineStatuses, viewedProfileId)} onBack={profileFromMembers ? () => setPanel('members') : undefined} />}
         </section>
       </div>}
     </div>
@@ -609,6 +627,43 @@ function MessageImage({ path, onError }: { path: string; onError: (message: stri
   if (url) return <a href={url} target="_blank" rel="noreferrer"><img className="message-image" src={url} alt="Shared attachment" onError={() => { setUrl(''); setFailed(true); onError('Image could not be displayed. Try loading it again.') }} /></a>
   if (failed) return <button className="text-button image-retry" type="button" onClick={() => refresh.current()}>Retry loading image</button>
   return <span className="muted">Loading image…</span>
+}
+
+function PersonProfile({ userId, status, onBack }: { userId: string; status: string; onBack?: () => void }) {
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    setProfile(null); setLoading(true); setError('')
+    void (async () => {
+      try {
+        const { data, error: profileError } = await client.from('profiles')
+          .select('id, username, display_name, bio').eq('id', userId).maybeSingle()
+        if (profileError) throw profileError
+        if (active) setProfile(data)
+      } catch (profileError) {
+        if (active) setError(`Could not load profile: ${messageOf(profileError)}`)
+      } finally { if (active) setLoading(false) }
+    })()
+    return () => { active = false }
+  }, [userId])
+  return <>
+    {onBack && <button type="button" className="profile-back" onClick={onBack}><ArrowLeft size={17} /> Back to members</button>}
+    {loading ? <><h2 id="modal-title">Profile</h2><p className="muted">Loading profile…</p></>
+      : error ? <><h2 id="modal-title">Profile unavailable</h2><p className="form-error" role="alert">{error}</p></>
+      : !profile ? <><h2 id="modal-title">Profile unavailable</h2><p className="muted">This profile is no longer available.</p></>
+      : <div className="person-profile">
+      <span className="avatar person-avatar" aria-hidden="true">{initials(profile.display_name)}</span>
+      <p className="eyebrow-text">PROFILE</p>
+      <h2 id="modal-title">{profile.display_name}</h2>
+      <p className="person-status">{status}</p>
+      <dl className="profile-details">
+        <div><dt>Username</dt><dd>@{profile.username}</dd></div>
+        <div><dt>Bio</dt><dd>{profile.bio.trim() || 'No bio yet.'}</dd></div>
+      </dl>
+    </div>}
+  </>
 }
 
 function ProfileForm({ profile, shareOnline, onlineSettingBusy, onOnlineChange, onDone }: {
@@ -706,13 +761,13 @@ function NewConversation({ userId, onDone }: { userId: string; onDone: (id: stri
     <form className="form-stack" onSubmit={(e) => { void create(e) }}>
       <label className="checkbox-label"><input type="checkbox" checked={group} onChange={(e) => setGroup(e.target.checked)} /> Create a group</label>
       {group && <label>Group name<input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={80} /></label>}
-      <label>{group ? 'Usernames (comma separated)' : 'Username'}<input value={names} onChange={(e) => setNames(e.target.value)} required placeholder={group ? 'alex, sam' : 'username'} /></label>
+      <label>{group ? 'Usernames (comma separated)' : 'Username'}<input value={names} onChange={(e) => setNames(e.target.value)} required placeholder={group ? '@alex, sam' : '@alex or alex'} aria-describedby="new-username-hint" /><span id="new-username-hint" className="field-hint">Enter a username with or without @. {group && 'Separate usernames with commas.'}</span></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="primary-button" disabled={busy}>{busy ? 'Creating…' : 'Start conversation'}</button>
     </form></>
 }
 
-function GroupMembers({ conversation, members, profiles, userId, shareOnline, onlineStatuses, onDone, onChanged }: { conversation: Conversation; members: Member[]; profiles: Profile[]; userId: string; shareOnline: boolean | null; onlineStatuses: OnlineStatus[] | null; onDone: () => void; onChanged: () => void }) {
+function GroupMembers({ conversation, members, profiles, userId, shareOnline, onlineStatuses, onOpenProfile, onDone, onChanged }: { conversation: Conversation; members: Member[]; profiles: Profile[]; userId: string; shareOnline: boolean | null; onlineStatuses: OnlineStatus[] | null; onOpenProfile: (id: string) => void; onDone: () => void; onChanged: () => void }) {
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -737,8 +792,12 @@ function GroupMembers({ conversation, members, profiles, userId, shareOnline, on
     else onDone()
   }
   return <><p className="eyebrow-text">GROUP DETAILS</p><h2 id="modal-title">{conversation.name}</h2>
-    <ul className="member-list">{members.map((member) => { const profile = profiles.find((p) => p.id === member.user_id); return <li key={member.user_id}><span>{profile?.display_name || 'Member'} <small>@{profile?.username}</small>{member.user_id !== userId && <small className="member-online-status">{onlineStatusLabel(shareOnline, onlineStatuses, member.user_id)}</small>}</span><small>{member.role}</small></li> })}</ul>
-    {admin && <form className="form-stack" onSubmit={(e) => { void add(e) }}><label>Add member by username<input value={name} onChange={(e) => setName(e.target.value)} required /></label><button className="primary-button" disabled={busy}>Add member</button></form>}
+    <ul className="member-list">{members.map((member) => {
+      const profile = profiles.find((p) => p.id === member.user_id)
+      const details = <>{profile?.display_name || 'Member'} {profile && <small>@{profile.username}</small>}{member.user_id !== userId && <small className="member-online-status">{onlineStatusLabel(shareOnline, onlineStatuses, member.user_id)}</small>}</>
+      return <li key={member.user_id}>{profile && member.user_id !== userId ? <button type="button" className="member-profile-button" onClick={() => onOpenProfile(profile.id)} aria-label={`View ${profile.display_name}'s profile`}>{details}</button> : <span>{details}</span>}<small>{member.role}</small></li>
+    })}</ul>
+    {admin && <form className="form-stack" onSubmit={(e) => { void add(e) }}><label>Add member by username<input value={name} onChange={(e) => setName(e.target.value)} required placeholder="@alex or alex" aria-describedby="member-username-hint" /><span id="member-username-hint" className="field-hint">Enter a username with or without @.</span></label><button className="primary-button" disabled={busy}>Add member</button></form>}
     {error && <p className="form-error" role="alert">{error}</p>}
     <button className="danger-button" disabled={busy} onClick={() => { void leave() }}>Leave group</button>
   </>
