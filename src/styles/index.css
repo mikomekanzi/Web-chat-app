@@ -223,6 +223,11 @@ h1, h2, h3, .app-brand, .brand { font-family: "Fraunces Variable", Georgia, seri
 .modal-backdrop { background: #2b2118cc; }
 .modal h2 { letter-spacing: -.02em; }
 .member-list small { color: #8a7b6a; }
+.member-online-status { display: block; margin-top: 3px; }
+.online-setting { margin-top: 24px; padding-top: 18px; border-top: 1px solid #dccdb2; }
+.online-setting-label { display: flex; align-items: center; gap: 9px; color: #4a3b2e; font-size: 13px; }
+.online-setting-label input { width: 18px; height: 18px; accent-color: #b4502f; }
+.online-setting p { margin-top: 8px; }
 .danger-button { color: #a12a2a; }
 .error-banner { background: #fde4da; color: #8f2a1a; border: 1px solid #e3a58e; border-radius: 4px 10px 4px 10px; }
 .shell { max-width: 1180px; }

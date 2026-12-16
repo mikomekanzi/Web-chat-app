@@ -10,6 +10,8 @@ import { watchSignedImageUrl } from '../lib/signed-image-url'
 import { messageSeenByAnother, messageSeenCount } from '../lib/read-receipts'
 import type { ReadPosition } from '../lib/read-receipts'
 import type { Reaction, ReactionEmoji } from '../lib/reactions'
+import { onlineStatusLabel } from '../lib/online-status'
+import type { OnlineStatus } from '../lib/online-status'
 import { MessageReactionBubble } from './MessageReactionBubble'
 
 type Profile = { id: string; username: string; display_name: string; bio: string }
@@ -39,7 +41,11 @@ export function Messenger({ session }: { session: Session }) {
   const [hasMoreMessages, setHasMoreMessages] = useState(false)
   const [loadingMessages, setLoadingMessages] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const [viewers, setViewers] = useState<number | null>(null)
+  const [shareOnline, setShareOnline] = useState<boolean | null>(null)
+  const [onlineStatuses, setOnlineStatuses] = useState<OnlineStatus[] | null>(null)
+  const [onlineSettingBusy, setOnlineSettingBusy] = useState(false)
+  const onlineSaving = useRef(false)
+  const onlineRequest = useRef(0)
   const [selected, setSelected] = useState<string | null>(null)
   const [panel, setPanel] = useState<'new' | 'profile' | 'members' | null>(null)
   const [showArchived, setShowArchived] = useState(false)
@@ -86,6 +92,67 @@ export function Messenger({ session }: { session: Session }) {
   const ownMembership = members.find((m) => m.conversation_id === selected && m.user_id === userId)
   const draft = selected ? drafts[selected]?.text ?? '' : ''
   const attachment = selected ? drafts[selected]?.attachment ?? null : null
+
+  const refreshOnline = useCallback(async () => {
+    if (onlineSaving.current || document.visibilityState !== 'visible') return
+    const request = ++onlineRequest.current
+    try {
+      const { data: enabled, error: heartbeatError } = await client.rpc('refresh_online_status')
+      if (heartbeatError) throw heartbeatError
+      if (request !== onlineRequest.current) return
+      if (!enabled) { setShareOnline(false); setOnlineStatuses(null); return }
+      const statuses: OnlineStatus[] = []
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error: statusError } = await client.rpc('get_contacts_online_status').range(offset, offset + 999)
+        if (statusError) throw statusError
+        if (request !== onlineRequest.current) return
+        statuses.push(...data as OnlineStatus[])
+        if (data.length < 1000) break
+      }
+      if (request === onlineRequest.current) { setShareOnline(true); setOnlineStatuses(statuses) }
+    } catch (onlineError) {
+      if (request === onlineRequest.current) {
+        setShareOnline(null); setOnlineStatuses(null)
+        setError(`Could not update online status: ${messageOf(onlineError)}`)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshOnline()
+    const interval = window.setInterval(() => { void refreshOnline() }, 30000)
+    const onVisibilityChange = () => {
+      onlineRequest.current += 1
+      setOnlineStatuses(null)
+      if (document.visibilityState === 'visible') void refreshOnline()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      onlineRequest.current += 1
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [userId, refreshOnline])
+
+  async function changeOnlineSharing(enabled: boolean) {
+    if (onlineSaving.current) return
+    onlineSaving.current = true
+    onlineRequest.current += 1
+    setOnlineSettingBusy(true)
+    setOnlineStatuses(null)
+    try {
+      const { error: settingError } = await client.rpc('set_online_status_sharing', { p_enabled: enabled })
+      if (settingError) throw settingError
+      setShareOnline(enabled)
+    } catch (settingError) {
+      setShareOnline(null)
+      setError(`Could not confirm online status setting: ${messageOf(settingError)}`)
+    } finally {
+      onlineSaving.current = false
+      setOnlineSettingBusy(false)
+      void refreshOnline()
+    }
+  }
 
   function updateDraft(patch: Partial<Draft>) {
     if (!selected) return
@@ -222,29 +289,6 @@ export function Messenger({ session }: { session: Session }) {
       })
     return () => { void client.removeChannel(channel) }
   }, [userId, selected, loadMessages, loadOverview])
-  useEffect(() => {
-    setViewers(null)
-    if (!selected) return
-    let active = true
-    const channel = client.channel(`conversation-presence-${selected}`, {
-      config: { private: true, presence: { key: userId } },
-    })
-      .on('presence', { event: 'sync' }, () => {
-        if (active) setViewers(Object.keys(channel.presenceState()).filter((key) => key !== userId).length)
-      })
-      .subscribe((status, presenceError) => {
-        if (!active) return
-        if (status === 'SUBSCRIBED') {
-          void channel.track({ viewing: true }).then((result) => {
-            if (active && result !== 'ok') setError('Could not publish presence. Refresh to retry.')
-          }).catch((trackError: unknown) => { if (active) setError(`Could not publish presence: ${messageOf(trackError)}`) })
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          setViewers(null)
-          setError(`Presence unavailable${presenceError ? `: ${presenceError.message}` : '.'} Refresh to retry.`)
-        }
-      })
-    return () => { active = false; void client.removeChannel(channel) }
-  }, [selected, userId])
   useLayoutEffect(() => {
     const request = scrollRequest.current
     const list = messageList.current
@@ -295,6 +339,11 @@ export function Messenger({ session }: { session: Session }) {
     if (conversation.kind === 'group') return conversation.name || 'Group'
     const other = members.find((m) => m.conversation_id === conversation.id && m.user_id !== userId)
     return profiles.find((p) => p.id === other?.user_id)?.display_name || 'Private conversation'
+  }
+
+  function statusFor(conversation: Conversation) {
+    const other = members.find((member) => member.conversation_id === conversation.id && member.user_id !== userId)
+    return onlineStatusLabel(shareOnline, onlineStatuses, other?.user_id)
   }
 
   async function sendMessage(event: FormEvent) {
@@ -436,7 +485,7 @@ export function Messenger({ session }: { session: Session }) {
           {conversations.filter((c) => members.find((m) => m.conversation_id === c.id && m.user_id === userId)?.archived === showArchived).map((conversation) => (
             <button key={conversation.id} className={`conversation-item ${selected === conversation.id ? 'selected' : ''}`} onClick={() => { setSelected(conversation.id); setPanel(null) }}>
               <span className="avatar">{initials(titleFor(conversation))}</span>
-              <span><strong>{titleFor(conversation)}</strong><small>{conversation.kind === 'group' ? 'Group conversation' : 'Private conversation'}</small></span>
+              <span><strong>{titleFor(conversation)}</strong><small>{conversation.kind === 'group' ? 'Group conversation' : statusFor(conversation)}</small></span>
             </button>
           ))}
         </div>
@@ -455,7 +504,7 @@ export function Messenger({ session }: { session: Session }) {
             <header className="chat-header">
               <button className="icon-button mobile-back" title="Back to conversations" aria-label="Back to conversations" onClick={closeConversation}><ArrowLeft size={20} /></button>
               <span className="avatar">{initials(titleFor(currentConversation))}</span>
-              <div><h1>{titleFor(currentConversation)}</h1><p>{currentConversation.kind === 'group' ? `${members.filter((m) => m.conversation_id === selected).length} members` : 'Private conversation'}{viewers !== null && viewers > 0 ? ` · ${viewers} ${viewers === 1 ? 'other person viewing' : 'others viewing'}` : ''}</p></div>
+              <div><h1>{titleFor(currentConversation)}</h1><p>{currentConversation.kind === 'group' ? `${members.filter((m) => m.conversation_id === selected).length} members` : statusFor(currentConversation)}</p></div>
               <div className="header-actions">
                 {currentConversation.kind === 'group' && <button className="icon-button" title="Group members" aria-label="Group members" onClick={() => setPanel('members')}><Users size={20} /></button>}
                 <button className="icon-button" title={ownMembership?.archived ? 'Unarchive conversation' : 'Archive conversation'} aria-label={ownMembership?.archived ? 'Unarchive conversation' : 'Archive conversation'} onClick={() => { void archiveConversation() }}><Archive size={20} /></button>
@@ -515,9 +564,10 @@ export function Messenger({ session }: { session: Session }) {
       {panel && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setPanel(null) }}>
         <section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
           <button className="icon-button modal-close" aria-label="Close" onClick={() => setPanel(null)}><X size={20} /></button>
-          {panel === 'profile' && currentProfile && <ProfileForm profile={currentProfile} onDone={() => { setPanel(null); void loadOverview() }} />}
+          {panel === 'profile' && currentProfile && <ProfileForm profile={currentProfile} shareOnline={shareOnline} onlineSettingBusy={onlineSettingBusy}
+            onOnlineChange={(enabled) => { void changeOnlineSharing(enabled) }} onDone={() => { setPanel(null); void loadOverview() }} />}
           {panel === 'new' && <NewConversation userId={userId} onDone={(id) => { setPanel(null); setShowArchived(false); void loadOverview().then(() => setSelected(id)) }} />}
-          {panel === 'members' && currentConversation && <GroupMembers conversation={currentConversation} members={members.filter((m) => m.conversation_id === selected)} profiles={profiles} userId={userId} onDone={() => { setPanel(null); setSelected(null); void loadOverview() }} onChanged={() => { void loadOverview() }} />}
+          {panel === 'members' && currentConversation && <GroupMembers conversation={currentConversation} members={members.filter((m) => m.conversation_id === selected)} profiles={profiles} userId={userId} shareOnline={shareOnline} onlineStatuses={onlineStatuses} onDone={() => { setPanel(null); setSelected(null); void loadOverview() }} onChanged={() => { void loadOverview() }} />}
         </section>
       </div>}
     </div>
@@ -561,7 +611,13 @@ function MessageImage({ path, onError }: { path: string; onError: (message: stri
   return <span className="muted">Loading image…</span>
 }
 
-function ProfileForm({ profile, onDone }: { profile: Profile; onDone: () => void }) {
+function ProfileForm({ profile, shareOnline, onlineSettingBusy, onOnlineChange, onDone }: {
+  profile: Profile
+  shareOnline: boolean | null
+  onlineSettingBusy: boolean
+  onOnlineChange: (enabled: boolean) => void
+  onDone: () => void
+}) {
   const [name, setName] = useState(profile.display_name)
   const [username, setUsername] = useState(profile.username)
   const [bio, setBio] = useState(profile.bio)
@@ -583,6 +639,13 @@ function ProfileForm({ profile, onDone }: { profile: Profile; onDone: () => void
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button>
     </form>
+    <div className="online-setting">
+      <label className="online-setting-label"><input type="checkbox" checked={shareOnline === true}
+        disabled={onlineSettingBusy || shareOnline === null} onChange={(event) => onOnlineChange(event.target.checked)} />
+        <strong>Show my online status</strong></label>
+      <p className="muted">When off, you also cannot see other people’s online status. Read receipts are separate.</p>
+      {shareOnline === null && <p className="muted">Online status settings are unavailable. Try again when connected.</p>}
+    </div>
     <DeleteAccount username={profile.username} /></>
 }
 
@@ -649,7 +712,7 @@ function NewConversation({ userId, onDone }: { userId: string; onDone: (id: stri
     </form></>
 }
 
-function GroupMembers({ conversation, members, profiles, userId, onDone, onChanged }: { conversation: Conversation; members: Member[]; profiles: Profile[]; userId: string; onDone: () => void; onChanged: () => void }) {
+function GroupMembers({ conversation, members, profiles, userId, shareOnline, onlineStatuses, onDone, onChanged }: { conversation: Conversation; members: Member[]; profiles: Profile[]; userId: string; shareOnline: boolean | null; onlineStatuses: OnlineStatus[] | null; onDone: () => void; onChanged: () => void }) {
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -674,7 +737,7 @@ function GroupMembers({ conversation, members, profiles, userId, onDone, onChang
     else onDone()
   }
   return <><p className="eyebrow-text">GROUP DETAILS</p><h2 id="modal-title">{conversation.name}</h2>
-    <ul className="member-list">{members.map((member) => { const profile = profiles.find((p) => p.id === member.user_id); return <li key={member.user_id}><span>{profile?.display_name || 'Member'} <small>@{profile?.username}</small></span><small>{member.role}</small></li> })}</ul>
+    <ul className="member-list">{members.map((member) => { const profile = profiles.find((p) => p.id === member.user_id); return <li key={member.user_id}><span>{profile?.display_name || 'Member'} <small>@{profile?.username}</small>{member.user_id !== userId && <small className="member-online-status">{onlineStatusLabel(shareOnline, onlineStatuses, member.user_id)}</small>}</span><small>{member.role}</small></li> })}</ul>
     {admin && <form className="form-stack" onSubmit={(e) => { void add(e) }}><label>Add member by username<input value={name} onChange={(e) => setName(e.target.value)} required /></label><button className="primary-button" disabled={busy}>Add member</button></form>}
     {error && <p className="form-error" role="alert">{error}</p>}
     <button className="danger-button" disabled={busy} onClick={() => { void leave() }}>Leave group</button>

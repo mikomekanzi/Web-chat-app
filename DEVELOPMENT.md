@@ -18,6 +18,7 @@ supabase/migrations/
   202612010003_push_notifications.sql  Push subscriptions table, save/remove functions and a trigger that calls send-push on each new message
   202612010004_push_service_role_grants.sql  Push function table privileges
   202612160001_message_reactions.sql  Reaction storage, access policies, and private live updates
+  202612160002_online_status.sql  Opt-in activity and privacy-enforced online status RPCs
 ```
 
 `.env.local` is ignored by Git. Vite embeds `VITE_` values into the browser bundle; only the Supabase project URL and publishable/anon key belong there.
@@ -31,6 +32,14 @@ The SQL files are one-time migrations for a new project and should be applied in
 Reactions require `202612160001_message_reactions.sql` applied before deploying the client.
 Members can select one of five reactions per other person's message; selecting it again removes it.
 Private conversation-scoped broadcasts prompt clients to reload reaction counts.
+
+Online status defaults to off. The app records a heartbeat every 30 seconds while
+visible; a heartbeat expires after 90 seconds. Private RPCs return only opted-in
+members of shared conversations, and only to a caller who has also opted in.
+Disabling sharing removes the stored heartbeat. Browser suspension or network
+interruptions can delay changes. Read receipts are independent of this setting.
+The migration removes the older conversation-viewing presence policies, which
+did not honor online-status privacy; older clients must be refreshed.
 
 ## Remaining work
 
